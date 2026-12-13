@@ -1,0 +1,2134 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trình Tạo & In Bảng Báo Giá - LEOREN INTL</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Inter cho giao diện điều khiển -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Thư viện JSZip (giữ nguyên mẫu Excel gốc), SheetJS (đọc/tạo Excel), html2pdf (xuất PDF trực tiếp) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #f1f5f9;
+            color: #0f172a;
+        }
+
+        /* Tờ giấy A4 chuẩn theo mẫu LEOREN INTL */
+        .a4-sheet {
+            width: 210mm;
+            min-height: 297mm;
+            background: #ffffff;
+            color: #000000;
+            font-family: 'Times New Roman', Times, serif;
+            padding: 13mm 14mm 15mm 14mm;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.12), 0 8px 10px -6px rgba(0, 0, 0, 0.08);
+            margin: 0 auto;
+            position: relative;
+            box-sizing: border-box;
+        }
+
+        /* Bảng báo giá 8 cột chuẩn mẫu LEOREN */
+        .leoren-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: 'Times New Roman', Times, serif;
+            font-size: 13px;
+            color: #000000;
+        }
+
+        .leoren-table th,
+        .leoren-table td {
+            border: 1px solid #000000;
+            padding: 5px 6px;
+            vertical-align: middle;
+        }
+
+        .leoren-table th {
+            background-color: #f8fafc;
+            font-weight: bold;
+            text-align: center;
+            line-height: 1.25;
+        }
+
+        /* Thanh cuộn tinh gọn */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* Tối ưu chế độ In A4 sắc nét */
+        @page {
+            size: A4 portrait;
+            margin: 0;
+        }
+
+        @media print {
+            body {
+                background: #ffffff !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            #preview-viewport {
+                padding: 0 !important;
+                margin: 0 !important;
+                overflow: visible !important;
+                background: #ffffff !important;
+                display: block !important;
+                width: 100% !important;
+            }
+            #a4-zoom-container {
+                transform: none !important;
+                width: 100% !important;
+                margin: 0 !important;
+            }
+            .a4-sheet {
+                width: 210mm !important;
+                min-height: 297mm !important;
+                margin: 0 !important;
+                padding: 13mm 14mm 15mm 14mm !important;
+                box-shadow: none !important;
+                border: none !important;
+            }
+            .leoren-table th {
+                background-color: #f8fafc !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            [contenteditable="true"] {
+                outline: none !important;
+                background: transparent !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Thông báo nổi (Toast) -->
+    <div id="toast-container" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Input file ẩn để tải Logo & file mẫu Excel -->
+    <input type="file" id="logo-file-input" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="hidden" onchange="handleLogoFileSelected(event)">
+    <input type="file" id="template-file-input" accept=".xlsx,.xls" class="hidden" onchange="handleTemplateFileSelected(event)">
+    <input type="file" id="catalog-excel-input" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleCatalogExcelImport(event)">
+
+    <!-- THANH CÔNG CỤ TRÊN CÙNG -->
+    <header class="no-print sticky top-0 z-30 bg-white border-b border-slate-200 shadow-sm">
+        <div class="max-w-[1600px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+            <!-- Thương hiệu ứng dụng -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-lg bg-[#0f258f] flex items-center justify-center text-white font-bold text-base shadow-sm select-none">
+                    LR
+                </div>
+                <div>
+                    <h1 class="text-sm sm:text-base font-bold text-slate-900 leading-tight">
+                        Trình Tạo & In Bảng Báo Giá - LEOREN INTL
+                    </h1>
+                    <div class="flex items-center gap-2 text-[11px] text-slate-500">
+                        <span id="template-status-badge" class="inline-flex items-center gap-1 text-slate-600">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                            Form chuẩn song ngữ Việt - Trung • Tự động lưu
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Nhóm nút thao tác nhanh -->
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <!-- Nút tải ảnh Logo -->
+                <button type="button" onclick="document.getElementById('logo-file-input').click()"
+                    class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition cursor-pointer"
+                    title="Tải ảnh Logo trực tiếp (PNG, JPG, WebP, SVG) - lưu nguyên bản không mã hóa">
+                    <svg class="w-4 h-4 text-[#0f258f]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                    </svg>
+                    <span>Tải ảnh Logo</span>
+                </button>
+
+                <!-- Nút tải file mẫu Excel -->
+                <button type="button" onclick="document.getElementById('template-file-input').click()"
+                    class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition cursor-pointer"
+                    title="Tải file Excel mẫu (.xlsx) lên 1 lần để giữ nguyên định dạng & công thức">
+                    <svg class="w-4 h-4 text-emerald-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    <span>Tải file mẫu (.xlsx)</span>
+                </button>
+
+                <div class="h-5 w-px bg-slate-200 hidden sm:block"></div>
+
+                <!-- Nút Xuất Excel -->
+                <button type="button" onclick="exportToExcel()"
+                    class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-lg transition cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    <span>Tải Excel (Giữ Mẫu)</span>
+                </button>
+
+                <!-- Nút Tải PDF -->
+                <button type="button" id="btn-export-pdf" onclick="exportToPDF()"
+                    class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm transition cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                    </svg>
+                    <span>Tải PDF</span>
+                </button>
+
+                <!-- Nút In Ngay A4 -->
+                <button type="button" onclick="printQuotation()"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#0f258f] hover:bg-blue-900 rounded-lg shadow-sm transition cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                    </svg>
+                    <span>In Ngay (A4)</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- KHU VỰC LÀM VIỆC CHÍNH: 2 CỘT (TRÁI: NHẬP LIỆU | PHẢI: XEM TRƯỚC A4) -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-0">
+
+        <!-- CỘT TRÁI: BẢNG ĐIỀU KHIỂN NHẬP LIỆU (5/12 trên màn hình lớn) -->
+        <section class="no-print lg:col-span-5 bg-white border-r border-slate-200 p-4 sm:p-5 space-y-5 lg:h-[calc(100vh-58px)] lg:overflow-y-auto">
+
+            <!-- MỤC 1: THÔNG TIN BÁO GIÁ & KHÁCH HÀNG -->
+            <div class="bg-slate-50 border border-slate-200/90 rounded-xl p-4 space-y-3.5">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-[#0f258f] flex items-center gap-1.5">
+                        <span class="w-5 h-5 rounded-full bg-[#0f258f] text-white inline-flex items-center justify-center text-[11px]">1</span>
+                        Thông tin báo giá & Khách hàng
+                    </h2>
+                    <button type="button" onclick="createNewOrder()"
+                        class="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200 transition cursor-pointer">
+                        + Làm đơn mới
+                    </button>
+                </div>
+
+                <!-- Ngày báo giá & Thời hạn báo giá -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Ngày báo giá</label>
+                        <input type="date" id="input-quoteDate" onchange="handleQuoteDateChange(this.value)"
+                            class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none font-medium text-slate-900">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Thời hạn báo giá (đến hết ngày)</label>
+                        <input type="date" id="input-validUntilDate" onchange="handleValidUntilChange(this.value)"
+                            class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none font-medium text-slate-900">
+                    </div>
+                </div>
+
+                <!-- Nút chọn nhanh thời hạn báo giá -->
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-[11px] font-medium text-slate-500 mr-1">Chọn nhanh thời hạn:</span>
+                    <button type="button" onclick="setValidityDays(7)" class="px-2 py-1 text-[11px] font-medium bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-300 rounded-md transition cursor-pointer">+7 ngày</button>
+                    <button type="button" onclick="setValidityDays(15)" class="px-2 py-1 text-[11px] font-medium bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-300 rounded-md transition cursor-pointer">+15 ngày</button>
+                    <button type="button" onclick="setValidityDays(30)" class="px-2 py-1 text-[11px] font-medium bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-300 rounded-md transition cursor-pointer">+30 ngày</button>
+                    <button type="button" onclick="setValidityEndOfYear()" class="px-2 py-1 text-[11px] font-medium bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-300 rounded-md transition cursor-pointer">Đến 31/12</button>
+                </div>
+
+                <!-- Kính gửi (Tên khách hàng) -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Kính gửi / 敬致 (Tên khách hàng) *</label>
+                    <input type="text" id="input-customerName" oninput="handleCustomerNameInput(this.value)"
+                        class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none font-bold text-slate-900"
+                        placeholder="VD: CÔNG TY TNHH ABC hoặc Anh/Chị Nguyễn Văn A">
+                </div>
+
+                <!-- Tên công ty khách hàng (ký xác nhận) -->
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block text-xs font-semibold text-slate-700">Tên công ty khách hàng (ký xác nhận)</label>
+                        <button type="button" onclick="syncCustomerCompanyFromGreeting()"
+                            class="text-[11px] font-semibold text-[#0f258f] hover:underline cursor-pointer">
+                            Lấy theo Kính gửi
+                        </button>
+                    </div>
+                    <input type="text" id="input-customerCompany" oninput="handleCustomerCompanyInput(this.value)"
+                        class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none font-bold uppercase text-slate-900"
+                        placeholder="Tự động điền theo Kính gửi hoặc nhập riêng...">
+                </div>
+
+                <!-- Thuế suất VAT mặc định -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Thuế suất VAT mặc định (%)</label>
+                    <select id="input-defaultVat" onchange="handleDefaultVatChange(this.value)"
+                        class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none font-semibold text-slate-900 cursor-pointer">
+                        <option value="8">8% (Chuẩn mẫu LEOREN)</option>
+                        <option value="10">10%</option>
+                        <option value="5">5%</option>
+                        <option value="0">0% (Không VAT)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- MỤC 2: DANH SÁCH SẢN PHẨM BÁO GIÁ -->
+            <div class="bg-slate-50 border border-slate-200/90 rounded-xl p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-[#0f258f] flex items-center gap-1.5">
+                        <span class="w-5 h-5 rounded-full bg-[#0f258f] text-white inline-flex items-center justify-center text-[11px]">2</span>
+                        Sản phẩm báo giá (<span id="item-count-label">1</span>)
+                    </h2>
+                    <button type="button" onclick="addNewItem()"
+                        class="px-3 py-1.5 text-xs font-bold text-white bg-[#0f258f] hover:bg-blue-900 rounded-lg shadow-xs transition cursor-pointer">
+                        + Thêm dòng
+                    </button>
+                </div>
+
+                <div id="items-editor-list" class="space-y-2.5"></div>
+            </div>
+
+            <!-- MỤC 3: KHO DANH MỤC SẢN PHẨM MẪU -->
+            <div class="bg-slate-50 border border-slate-200/90 rounded-xl p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-[#0f258f] flex items-center gap-1.5">
+                        <span class="w-5 h-5 rounded-full bg-[#0f258f] text-white inline-flex items-center justify-center text-[11px]">3</span>
+                        Danh mục sản phẩm mẫu (<span id="catalog-count-label">0</span>)
+                    </h2>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="document.getElementById('catalog-excel-input').click()"
+                            class="px-2 py-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-md cursor-pointer">
+                            + Nhập Excel
+                        </button>
+                        <button type="button" onclick="exportCatalogToExcel()"
+                            class="px-2 py-1 text-[11px] font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer">
+                            Xuất Excel
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span id="catalog-form-title" class="text-[11px] font-bold text-slate-600">Thêm sản phẩm mới vào kho:</span>
+                        <button type="button" id="btn-cancel-catalog-edit" onclick="cancelCatalogEdit()"
+                            class="hidden text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer">
+                            Hủy sửa
+                        </button>
+                    </div>
+
+                    <input type="text" id="cat-input-name"
+                        class="w-full px-2.5 py-1.5 text-xs bg-slate-50 focus:bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 outline-none font-medium"
+                        placeholder="Tên sản phẩm / quy cách hàng hóa...">
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <input type="text" id="cat-input-unit" value="Cái"
+                            class="w-full px-2.5 py-1.5 text-xs bg-slate-50 focus:bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 outline-none font-medium"
+                            placeholder="Đơn vị (Cái, Bộ...)">
+                        <input type="text" id="cat-input-price" inputmode="numeric"
+                            oninput="this.value = this.value.replace(/[^\d]/g, '') ? Number(this.value.replace(/[^\d]/g, '')).toLocaleString('vi-VN') : '';"
+                            class="w-full px-2.5 py-1.5 text-xs bg-slate-50 focus:bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 outline-none text-right font-medium"
+                            placeholder="Đơn giá mặc định (không bắt buộc)">
+                    </div>
+
+                    <div class="flex justify-end">
+                        <button type="button" id="btn-save-catalog" onclick="saveCatalogItemFromForm()"
+                            class="px-3 py-1.5 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg shadow-xs transition cursor-pointer">
+                            + Lưu vào danh mục
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Ô tìm kiếm nhanh trong danh mục -->
+                <input type="text" id="cat-search-input" oninput="renderCatalogList()"
+                    class="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 outline-none"
+                    placeholder="Tìm nhanh sản phẩm trong kho...">
+
+                <!-- Danh sách sản phẩm đã lưu -->
+                <div id="catalog-items-list" class="space-y-1.5 max-h-56 overflow-y-auto pr-1"></div>
+            </div>
+
+            <!-- MỤC 4: GHI CHÚ & ĐIỀU KHOẢN BÁO GIÁ (SONG NGỮ VIỆT - TRUNG) -->
+            <div class="bg-slate-50 border border-slate-200/90 rounded-xl p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-[#0f258f] flex items-center gap-1.5">
+                        <span class="w-5 h-5 rounded-full bg-[#0f258f] text-white inline-flex items-center justify-center text-[11px]">4</span>
+                        Chú ý & Điều khoản báo giá
+                    </h2>
+                    <button type="button" onclick="resetDefaultNotes()"
+                        class="text-[11px] font-semibold text-slate-600 hover:text-slate-900 hover:underline cursor-pointer">
+                        Mặc định
+                    </button>
+                </div>
+
+                <div class="space-y-2">
+                    <label class="block text-[11px] font-semibold text-slate-600">Điều khoản 1 (Vận chuyển)</label>
+                    <input type="text" id="input-note1" oninput="updateField('note1', this.value)"
+                        class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 outline-none">
+                    <input type="text" id="input-note1Zh" oninput="updateField('note1Zh', this.value)"
+                        class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 outline-none text-slate-700">
+                </div>
+
+                <div class="bg-blue-50/70 border border-blue-200 rounded-lg p-2.5 text-[11px] text-slate-700 space-y-0.5">
+                    <div class="font-semibold text-[#0f258f]">Điều khoản 2 (Tự động đồng bộ theo Thời hạn báo giá):</div>
+                    <div id="preview-note2-badge">2. Thời hạn báo giá: đến hết 20/12/2026</div>
+                    <div id="preview-note2Zh-badge" class="text-slate-600">报价截止日期：2026年12月20日</div>
+                </div>
+
+                <div class="space-y-2">
+                    <label class="block text-[11px] font-semibold text-slate-600">Điều khoản 3 (Thanh toán)</label>
+                    <input type="text" id="input-note3" oninput="updateField('note3', this.value)"
+                        class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 outline-none">
+                    <input type="text" id="input-note3Zh" oninput="updateField('note3Zh', this.value)"
+                        class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 outline-none text-slate-700">
+                </div>
+            </div>
+
+        </section>
+
+        <!-- CỘT PHẢI: XEM TRƯỚC TỜ BÁO GIÁ KHỔ A4 TRỰC TIẾP (7/12 trên màn hình lớn) -->
+        <section id="preview-viewport" class="lg:col-span-7 bg-slate-200/80 p-4 sm:p-6 lg:h-[calc(100vh-58px)] lg:overflow-y-auto flex flex-col items-center">
+
+            <!-- Thanh điều khiển thu phóng bản xem trước -->
+            <div class="no-print w-full max-w-[210mm] mb-3 flex items-center justify-between bg-white/90 backdrop-blur px-3.5 py-2 rounded-xl border border-slate-300/80 shadow-xs text-xs">
+                <span class="font-medium text-slate-600">
+                    Xem trước khổ giấy <strong>A4</strong> • Bấm trực tiếp vào Logo hoặc tên khách để sửa
+                </span>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="adjustZoom(-0.1)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer" title="Thu nhỏ">-</button>
+                    <span id="zoom-level-label" class="w-11 text-center font-semibold text-slate-700">100%</span>
+                    <button type="button" onclick="adjustZoom(0.1)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer" title="Phóng to">+</button>
+                    <button type="button" onclick="resetZoom()" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-medium text-slate-700 cursor-pointer">100%</button>
+                </div>
+            </div>
+
+            <!-- Khung phóng to/thu nhỏ tờ A4 -->
+            <div id="a4-zoom-container" class="origin-top transition-transform duration-150">
+                <div id="quotation-a4-sheet" class="a4-sheet">
+
+                    <!-- 1. PHẦN ĐẦU TRANG: LOGO LEOREN (HỖ TRỢ BẤM CHỌN HOẶC KÉO THẢ ẢNH TRỰC TIẾP) -->
+                    <div class="flex items-start justify-between mb-1">
+                        <div id="logo-dropzone"
+                            onclick="document.getElementById('logo-file-input').click()"
+                            ondragover="handleLogoDragOver(event)"
+                            ondragleave="handleLogoDragLeave(event)"
+                            ondrop="handleLogoDrop(event)"
+                            title="Bấm hoặc kéo-thả ảnh Logo vào đây để thay đổi (lưu nguyên bản không mã hóa)"
+                            class="group relative inline-flex items-center rounded-lg p-1 -ml-1 cursor-pointer transition hover:bg-blue-50/50">
+                            <img id="doc-default-logo-png" alt="LEOREN INTL VIỆT NAM" class="h-[64px] w-auto object-contain select-none">
+                            <img id="doc-uploaded-logo-img" alt="Logo Công Ty" class="hidden h-[64px] max-w-[340px] object-contain select-none">
+                        </div>
+                    </div>
+
+                    <!-- Tiêu đề chính giữa (Song ngữ Việt - Trung xếp dọc 2 dòng) -->
+                    <div class="text-center my-3 leading-tight">
+                        <h2 id="doc-title-vi" class="font-bold tracking-wide uppercase" style="font-size: 20pt; color: #0F4761; font-family: 'Times New Roman', Times, serif;">
+                            BẢNG BÁO GIÁ
+                        </h2>
+                        <div id="doc-title-zh" class="font-bold mt-0.5" style="font-size: 15pt; color: #0F4761; font-family: 'Times New Roman', Times, serif;">
+                            报价单
+                        </div>
+                    </div>
+
+                    <!-- 2. DÒNG KÍNH GỬI (TIẾNG VIỆT TRÊN, TIẾNG TRUNG DƯỚI) -->
+                    <div class="mb-3 text-[14.5px] leading-snug">
+                        <div class="flex items-baseline gap-1.5">
+                            <span id="doc-greeting-label-vi" class="font-bold whitespace-nowrap">Kính gửi:</span>
+                            <span id="doc-customerName"
+                                contenteditable="true"
+                                oninput="handleDirectCustomerNameEdit(this.textContent)"
+                                data-placeholder="Nhập tên khách hàng / Quý công ty..."
+                                title="Bấm trực tiếp vào đây để nhập tên khách hàng"
+                                class="font-bold flex-1 min-h-[20px] px-1 rounded hover:bg-blue-50/70 focus:bg-blue-50 focus:outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400 empty:before:font-normal"></span>
+                        </div>
+                        <div id="doc-greeting-label-zh" class="font-bold text-[13.5px] text-slate-800">
+                            敬致：
+                        </div>
+                    </div>
+
+                    <!-- 3. BẢNG BÁO GIÁ 8 CỘT SONG NGỮ VIỆT - TRUNG (TIẾNG VIỆT TRÊN, TIẾNG TRUNG DƯỚI) -->
+                    <table class="leoren-table mb-4">
+                        <thead>
+                            <tr>
+                                <th style="width: 44px;">
+                                    <div id="doc-th-stt-vi">STT</div>
+                                    <div id="doc-th-stt-zh" class="font-normal text-[12px]">序号</div>
+                                </th>
+                                <th>
+                                    <div id="doc-th-name-vi">Tên sản phẩm</div>
+                                    <div id="doc-th-name-zh" class="font-normal text-[12px]">名称</div>
+                                </th>
+                                <th style="width: 68px;">
+                                    <div id="doc-th-unit-vi">Đơn vị</div>
+                                    <div id="doc-th-unit-zh" class="font-normal text-[12px]">单位</div>
+                                </th>
+                                <th style="width: 74px;">
+                                    <div id="doc-th-qty-vi">Số lượng</div>
+                                    <div id="doc-th-qty-zh" class="font-normal text-[12px]">数量</div>
+                                </th>
+                                <th style="width: 94px;">
+                                    <div id="doc-th-price-vi">Đơn giá</div>
+                                    <div id="doc-th-price-zh" class="font-normal text-[12px]">单价</div>
+                                </th>
+                                <th style="width: 104px;">
+                                    <div id="doc-th-amount-vi">Thành tiền</div>
+                                    <div id="doc-th-amount-zh" class="font-normal text-[12px]">金额</div>
+                                </th>
+                                <th style="width: 88px;">
+                                    <div id="doc-th-vat-vi">VAT (8%)</div>
+                                    <div id="doc-th-vat-zh" class="font-normal text-[12px]">增值税 (8%)</div>
+                                </th>
+                                <th style="width: 112px;">
+                                    <div id="doc-th-total-vi">Tổng cộng</div>
+                                    <div id="doc-th-total-zh" class="font-normal text-[12px]">总金额</div>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody id="doc-items-tbody">
+                            <!-- Các dòng sản phẩm sẽ được render tự động tại đây -->
+                        </tbody>
+                        <tfoot>
+                            <tr class="font-bold">
+                                <td colspan="5" class="text-center tracking-wide py-1.5 leading-tight">
+                                    <div id="doc-tfoot-total-vi">Tổng cộng</div>
+                                    <div id="doc-tfoot-total-zh" class="font-normal text-[12px]">总计</div>
+                                </td>
+                                <td id="doc-total-amount" class="text-right py-1.5">0</td>
+                                <td id="doc-total-vat" class="text-right py-1.5">0</td>
+                                <td id="doc-total-grand" class="text-right py-1.5">0</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+
+                    <!-- 4. PHẦN GHI CHÚ (CHÚ Ý / 备注) SONG NGỮ XẾP DỌC BÊN TRÁI DƯỚI BẢNG -->
+                    <div class="text-[13.5px] leading-snug mb-6 space-y-2">
+                        <div class="font-bold leading-tight">
+                            <p id="doc-notes-heading-vi" class="underline">Chú ý:</p>
+                            <p id="doc-notes-heading-zh" class="text-[13px]">备注：</p>
+                        </div>
+                        <div class="pl-2">
+                            <p id="doc-note1">1. Đơn giá chưa gồm phí vận chuyển đến công trình.</p>
+                            <p id="doc-note1Zh" class="text-[13px]">报价未含运费送至工地。</p>
+                        </div>
+                        <div class="pl-2">
+                            <p id="doc-note2">2. Thời hạn báo giá: đến hết 20/12/2026</p>
+                            <p id="doc-note2Zh" class="text-[13px]">报价截止日期：2026年12月20日</p>
+                        </div>
+                        <div class="pl-2">
+                            <p id="doc-note3">3. Thanh toán sau khi lên hàng.</p>
+                            <p id="doc-note3Zh" class="text-[13px]">装车后付款。</p>
+                        </div>
+                    </div>
+
+                    <!-- 5. PHẦN KÝ XÁC NHẬN ĐỐI XỨNG NGANG HÀNG SONG NGỮ (TIẾNG VIỆT TRÊN, TIẾNG TRUNG DƯỚI) -->
+                    <div class="grid grid-cols-2 gap-6 mt-6 px-1 items-start">
+                        <!-- Bên trái: Xác nhận của khách hàng -->
+                        <div class="text-center text-[13.5px] leading-snug">
+                            <p id="doc-cust-confirm-vi" class="font-bold uppercase">XÁC NHẬN CỦA KHÁCH HÀNG</p>
+                            <p id="doc-cust-confirm-zh" class="font-bold text-[13px] mb-1">客户确认</p>
+                            <p id="doc-customerCompany"
+                                contenteditable="true"
+                                oninput="handleDirectDocCompanyEdit(this.textContent)"
+                                data-placeholder="TÊN CÔNG TY KHÁCH HÀNG"
+                                title="Bấm trực tiếp vào đây để nhập tên công ty khách hàng ký xác nhận"
+                                class="font-bold uppercase min-h-[21px] px-1 rounded hover:bg-blue-50/70 focus:bg-blue-50 focus:outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400 empty:before:font-normal"></p>
+                            <p id="doc-sign-hint-left-vi" class="italic text-[12.5px] mt-1">(Ký, ghi rõ họ tên và đóng dấu)</p>
+                            <p id="doc-sign-hint-left-zh" class="italic text-[12px]">(签字、盖章)</p>
+                        </div>
+
+                        <!-- Bên phải: Xác nhận của CÔNG TY TNHH LEOREN INTL VIỆT NAM -->
+                        <div class="text-center text-[13.5px] leading-snug">
+                            <p id="doc-signDateLine" class="italic">TP.HCM, ngày 13 tháng 12 năm 2026</p>
+                            <p id="doc-signDateLineZh" class="italic text-[12.5px] mb-1">胡志明市，2026年12月13日</p>
+                            <p id="doc-our-company-vi" class="font-bold uppercase">CÔNG TY TNHH LEOREN INTL VIỆT NAM</p>
+                            <p id="doc-sign-hint-right-vi" class="italic text-[12.5px] mt-1">(Ký, ghi rõ họ tên và đóng dấu)</p>
+                            <p id="doc-sign-hint-right-zh" class="italic text-[12px]">(签字、盖章)</p>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+        </section>
+    </main>
+
+    <script>
+        /* =========================================================================
+           1. TỪ ĐIỂN SONG NGỮ VIỆT - TRUNG (CÓ THỂ TỰ CHỈNH SỬA CÂU DỊCH TẠI ĐÂY)
+           ========================================================================= */
+        const BILINGUAL_DICT = {
+            // 1. Tiêu đề chính của bảng báo giá
+            title: {
+                vi: 'BẢNG BÁO GIÁ',
+                zh: '报价单'
+            },
+            // 2. Dòng kính gửi khách hàng
+            greeting: {
+                vi: 'Kính gửi:',
+                zh: '敬致：'
+            },
+            // 3. Tiêu đề 8 cột trong bảng báo giá
+            columns: {
+                sttVi: 'STT',
+                sttZh: '序号',
+                nameVi: 'Tên sản phẩm',
+                nameZh: '名称',
+                unitVi: 'Đơn vị',
+                unitZh: '单位',
+                qtyVi: 'Số lượng',
+                qtyZh: '数量',
+                priceVi: 'Đơn giá',
+                priceZh: '单价',
+                amountVi: 'Thành tiền',
+                amountZh: '金额',
+                vatVi: 'VAT',         // Tự động nối thêm (8%) hoặc (%) theo thuế suất
+                vatZh: '增值税',
+                totalVi: 'Tổng cộng',
+                totalZh: '总金额'
+            },
+            // 4. Hàng tổng kết cuối bảng
+            tableTotalRow: {
+                vi: 'Tổng cộng',
+                zh: '总计'
+            },
+            // 5. Tiêu đề & Điều khoản chú ý mặc định
+            notes: {
+                headingVi: 'Chú ý:',
+                headingZh: '备注：',
+                note1Vi: '1. Đơn giá chưa gồm phí vận chuyển đến công trình.',
+                note1Zh: '报价未含运费送至工地。',
+                note2PrefixVi: '2. Thời hạn báo giá: đến hết ', // Tự động ghép DD/MM/YYYY
+                note2PrefixZh: '报价截止日期：',               // Tự động ghép YYYY年MM月DD日
+                note3Vi: '3. Thanh toán sau khi lên hàng.',
+                note3Zh: '装车后付款。'
+            },
+            // 6. Khu vực ký xác nhận của Khách hàng (Bên trái) & Công ty mình (Bên phải)
+            signature: {
+                customerConfirmVi: 'XÁC NHẬN CỦA KHÁCH HÀNG',
+                customerConfirmZh: '客户确认',
+                ourCompanyVi: 'CÔNG TY TNHH LEOREN INTL VIỆT NAM',
+                ourCompanyZh: '', // Không dịch tên công ty LEOREN sang tiếng Trung
+                cityPrefixVi: 'TP.HCM, ngày ', // Tự động ghép: DD tháng MM năm YYYY
+                cityPrefixZh: '胡志明市，',     // Tự động ghép: YYYY年MM月DD日
+                signHintVi: '(Ký, ghi rõ họ tên và đóng dấu)',
+                signHintZh: '(签字、盖章)'
+            }
+        };
+
+        /* =========================================================================
+           2. KHỞI TẠO LOGO MẶC ĐỊNH SẮC NÉT (CANVAS -> BLOB NHỊ PHÂN)
+           ========================================================================= */
+        async function createDefaultLeorenLogoBlob() {
+            return new Promise((resolve) => {
+                const canvas = document.createElement('canvas');
+                canvas.width = 680;
+                canvas.height = 152;
+                const ctx = canvas.getContext('2d');
+
+                // Nền trong suốt
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                // 1. Huy hiệu vuông bo góc xanh navy đậm bên trái
+                const pad = 6;
+                const boxSize = 140;
+                const radius = 26;
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(pad + radius, pad);
+                ctx.lineTo(pad + boxSize - radius, pad);
+                ctx.quadraticCurveTo(pad + boxSize, pad, pad + boxSize, pad + radius);
+                ctx.lineTo(pad + boxSize, pad + boxSize - radius);
+                ctx.quadraticCurveTo(pad + boxSize, pad + boxSize, pad + boxSize - radius, pad + boxSize);
+                ctx.lineTo(pad + radius, pad + boxSize);
+                ctx.quadraticCurveTo(pad, pad + boxSize, pad, pad + boxSize - radius);
+                ctx.lineTo(pad, pad + radius);
+                ctx.quadraticCurveTo(pad, pad, pad + radius, pad);
+                ctx.closePath();
+
+                const bgGrad = ctx.createLinearGradient(pad, pad, pad + boxSize, pad + boxSize);
+                bgGrad.addColorStop(0, '#1635b8');
+                bgGrad.addColorStop(0.5, '#0f258f');
+                bgGrad.addColorStop(1, '#091761');
+                ctx.fillStyle = bgGrad;
+                ctx.fill();
+
+                // Chữ lồng LR ánh kim bạc
+                const metalGrad = ctx.createLinearGradient(pad + 15, pad + 15, pad + boxSize - 10, pad + boxSize - 10);
+                metalGrad.addColorStop(0, '#ffffff');
+                metalGrad.addColorStop(0.35, '#e2e8f0');
+                metalGrad.addColorStop(0.65, '#cbd5e1');
+                metalGrad.addColorStop(1, '#f8fafc');
+
+                ctx.fillStyle = metalGrad;
+                ctx.shadowColor = 'rgba(0,0,0,0.35)';
+                ctx.shadowBlur = 4;
+                ctx.shadowOffsetX = 2;
+                ctx.shadowOffsetY = 2;
+
+                // Thanh ngang trên của chữ R
+                ctx.beginPath();
+                ctx.moveTo(pad + 22, pad + 20);
+                ctx.lineTo(pad + 92, pad + 20);
+                ctx.bezierCurveTo(pad + 124, pad + 20, pad + 126, pad + 68, pad + 94, pad + 74);
+                ctx.lineTo(pad + 125, pad + 118);
+                ctx.lineTo(pad + 104, pad + 124);
+                ctx.lineTo(pad + 74, pad + 76);
+                ctx.lineTo(pad + 58, pad + 76);
+                ctx.lineTo(pad + 63, pad + 58);
+                ctx.lineTo(pad + 86, pad + 58);
+                ctx.bezierCurveTo(pad + 102, pad + 58, pad + 102, pad + 36, pad + 85, pad + 36);
+                ctx.lineTo(pad + 18, pad + 36);
+                ctx.closePath();
+                ctx.fill();
+
+                // Thân chữ L lồng bên trong
+                ctx.beginPath();
+                ctx.moveTo(pad + 38, pad + 42);
+                ctx.lineTo(pad + 58, pad + 42);
+                ctx.lineTo(pad + 46, pad + 94);
+                ctx.lineTo(pad + 80, pad + 94);
+                ctx.lineTo(pad + 76, pad + 112);
+                ctx.lineTo(pad + 22, pad + 112);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+
+                // 2. Chữ thương hiệu LEOREN lớn bên phải
+                ctx.fillStyle = '#0f258f';
+                ctx.font = 'bold 78px "Times New Roman", Times, serif';
+                ctx.textBaseline = 'top';
+                ctx.fillText('LEOREN', 166, 16);
+
+                // 3. Tên công ty tiếng Việt bên dưới
+                ctx.fillStyle = '#0f258f';
+                ctx.font = 'bold 21.5px Arial, Helvetica, sans-serif';
+                ctx.fillText('CÔNG TY TNHH LEOREN INTL VIỆT NAM', 168, 108);
+
+                canvas.toBlob((blob) => {
+                    resolve(blob);
+                }, 'image/png');
+            });
+        }
+
+        /* =========================================================================
+           3. LƯU TRỮ DỮ LIỆU NHỊ PHÂN (INDEXEDDB) CHO LOGO & FILE EXCEL MẪU
+           ========================================================================= */
+        const DB_NAME = 'LeorenQuotationDB_v2';
+        const STORE_NAME = 'assets_store';
+
+        function openAssetsDB() {
+            return new Promise((resolve, reject) => {
+                const req = indexedDB.open(DB_NAME, 1);
+                req.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains(STORE_NAME)) {
+                        db.createObjectStore(STORE_NAME);
+                    }
+                };
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        async function saveAssetToDB(key, value) {
+            try {
+                const db = await openAssetsDB();
+                return new Promise((resolve, reject) => {
+                    const tx = db.transaction(STORE_NAME, 'readwrite');
+                    tx.objectStore(STORE_NAME).put(value, key);
+                    tx.oncomplete = () => resolve();
+                    tx.onerror = () => reject(tx.error);
+                });
+            } catch (err) {
+                console.warn('IndexedDB save warning:', err);
+            }
+        }
+
+        async function loadAssetFromDB(key) {
+            try {
+                const db = await openAssetsDB();
+                return new Promise((resolve, reject) => {
+                    const tx = db.transaction(STORE_NAME, 'readonly');
+                    const req = tx.objectStore(STORE_NAME).get(key);
+                    req.onsuccess = () => resolve(req.result || null);
+                    req.onerror = () => reject(req.error);
+                });
+            } catch (err) {
+                console.warn('IndexedDB load warning:', err);
+                return null;
+            }
+        }
+
+        /* =========================================================================
+           4. TRẠNG THÁI ỨNG DỤNG & QUẢN LÝ NGÀY THÁNG / CÔNG THỨC TÍNH TIỀN
+           ========================================================================= */
+        const STORAGE_KEY_STATE = 'leoren_quote_state_v3';
+        const STORAGE_KEY_CATALOG = 'leoren_product_catalog_v3';
+
+        function getTodayISO() {
+            const d = new Date();
+            const yyyy = d.getFullYear();
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            return `${yyyy}-${mm}-${dd}`;
+        }
+
+        function addDaysISO(isoDate, days) {
+            const base = isoDate ? new Date(isoDate + 'T00:00:00') : new Date();
+            base.setDate(base.getDate() + days);
+            const yyyy = base.getFullYear();
+            const mm = String(base.getMonth() + 1).padStart(2, '0');
+            const dd = String(base.getDate()).padStart(2, '0');
+            return `${yyyy}-${mm}-${dd}`;
+        }
+
+        function formatDateVN(isoDate) {
+            if (!isoDate || !isoDate.includes('-')) return '..../..../2026';
+            const [y, m, d] = isoDate.split('-');
+            return `${d}/${m}/${y}`;
+        }
+
+        function formatDateZh(isoDate) {
+            if (!isoDate || !isoDate.includes('-')) return '2026年..月..日';
+            const [y, m, d] = isoDate.split('-');
+            return `${y}年${Number(m)}月${Number(d)}日`;
+        }
+
+        function formatSignDateLineVi(isoDate) {
+            if (!isoDate || !isoDate.includes('-')) {
+                return `${BILINGUAL_DICT.signature.cityPrefixVi}.. tháng .. năm 2026`;
+            }
+            const [y, m, d] = isoDate.split('-');
+            return `${BILINGUAL_DICT.signature.cityPrefixVi}${d} tháng ${m} năm ${y}`;
+        }
+
+        function formatSignDateLineZh(isoDate) {
+            if (!isoDate || !isoDate.includes('-')) {
+                return `${BILINGUAL_DICT.signature.cityPrefixZh}2026年..月..日`;
+            }
+            return `${BILINGUAL_DICT.signature.cityPrefixZh}${formatDateZh(isoDate)}`;
+        }
+
+        function formatVNDNumber(num) {
+            const val = Math.round(Number(num) || 0);
+            return val.toLocaleString('vi-VN');
+        }
+
+        function parseCleanNumber(str) {
+            if (typeof str === 'number') return isFinite(str) ? str : 0;
+            if (!str) return 0;
+            const cleaned = String(str).replace(/[^\d.-]/g, '');
+            const parsed = parseFloat(cleaned);
+            return isFinite(parsed) ? parsed : 0;
+        }
+
+        // Công thức tính tiền nguyên xác cho từng dòng & toàn bảng
+        function calculateRowTotals(item, vatPercent) {
+            const qty = Math.max(0, Number(item.qty) || 0);
+            const unitPrice = Math.max(0, Math.round(Number(item.unitPrice) || 0));
+            const amount = Math.round(qty * unitPrice);
+            const vatRate = Math.max(0, Number(vatPercent) || 0);
+            const vatAmount = Math.round(amount * (vatRate / 100));
+            const total = amount + vatAmount;
+            return { qty, unitPrice, amount, vatAmount, total };
+        }
+
+        function calculateQuoteSummary(state) {
+            let totalAmount = 0;
+            let totalVat = 0;
+            let totalGrand = 0;
+            const computedRows = state.items.map((item) => {
+                const calc = calculateRowTotals(item, state.defaultVat);
+                totalAmount += calc.amount;
+                totalVat += calc.vatAmount;
+                totalGrand += calc.total;
+                return { ...item, ...calc };
+            });
+            return { computedRows, totalAmount, totalVat, totalGrand };
+        }
+
+        const defaultState = {
+            quoteDate: getTodayISO(),
+            validUntilDate: addDaysISO(getTodayISO(), 7),
+            customerName: '',
+            customerCompany: '',
+            customerCompanyManual: false,
+            defaultVat: 8,
+            note1: BILINGUAL_DICT.notes.note1Vi,
+            note1Zh: BILINGUAL_DICT.notes.note1Zh,
+            note3: BILINGUAL_DICT.notes.note3Vi,
+            note3Zh: BILINGUAL_DICT.notes.note3Zh,
+            items: [
+                { id: 'item_1', name: '', unit: 'Cái', qty: 1, unitPrice: 0 }
+            ]
+        };
+
+        let appState = JSON.parse(JSON.stringify(defaultState));
+        let productCatalog = [];
+        let editingCatalogId = null;
+        let currentZoom = 1;
+        let activeLogoBlob = null;
+        let activeLogoObjectUrl = null;
+        let activeTemplateBuffer = null;
+        let activeTemplateFileName = '';
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY_STATE, JSON.stringify(appState));
+            } catch (e) {
+                console.warn('Save state warning:', e);
+            }
+        }
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY_STATE);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    appState = { ...JSON.parse(JSON.stringify(defaultState)), ...parsed };
+                    if (!Array.isArray(appState.items) || appState.items.length === 0) {
+                        appState.items = [{ id: 'item_' + Date.now(), name: '', unit: 'Cái', qty: 1, unitPrice: 0 }];
+                    }
+                }
+                const rawCat = localStorage.getItem(STORAGE_KEY_CATALOG);
+                if (rawCat) {
+                    const parsedCat = JSON.parse(rawCat);
+                    if (Array.isArray(parsedCat)) productCatalog = parsedCat;
+                }
+            } catch (e) {
+                console.warn('Load state warning:', e);
+            }
+        }
+
+        function saveCatalog() {
+            try {
+                localStorage.setItem(STORAGE_KEY_CATALOG, JSON.stringify(productCatalog));
+            } catch (e) {
+                console.warn('Save catalog warning:', e);
+            }
+        }
+
+        /* =========================================================================
+           5. THÔNG BÁO TOAST & THU PHÓNG BẢN XEM TRƯỚC
+           ========================================================================= */
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const toast = document.createElement('div');
+            const bgClass = type === 'error'
+                ? 'bg-rose-600 text-white'
+                : type === 'info'
+                    ? 'bg-slate-800 text-white'
+                    : 'bg-emerald-700 text-white';
+            toast.className = `${bgClass} px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 transition-all duration-200 pointer-events-auto`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 220);
+            }, 3000);
+        }
+
+        function adjustZoom(delta) {
+            currentZoom = Math.min(1.4, Math.max(0.55, Math.round((currentZoom + delta) * 10) / 10));
+            applyZoom();
+        }
+
+        function resetZoom() {
+            currentZoom = 1;
+            applyZoom();
+        }
+
+        function applyZoom() {
+            const el = document.getElementById('a4-zoom-container');
+            const label = document.getElementById('zoom-level-label');
+            if (el) el.style.transform = `scale(${currentZoom})`;
+            if (label) label.textContent = `${Math.round(currentZoom * 100)}%`;
+        }
+
+        /* =========================================================================
+           6. XỬ LÝ TẢI LOGO TRỰC TIẾP (KHÔNG QUA MÃ HÓA BASE64) & FILE MẪU EXCEL
+           ========================================================================= */
+        async function applyLogoBlobToUI(blob, isCustom = false) {
+            if (!blob) return;
+            activeLogoBlob = blob;
+            if (activeLogoObjectUrl) {
+                URL.revokeObjectURL(activeLogoObjectUrl);
+            }
+            activeLogoObjectUrl = URL.createObjectURL(blob);
+
+            const defaultImg = document.getElementById('doc-default-logo-png');
+            const uploadedImg = document.getElementById('doc-uploaded-logo-img');
+
+            if (isCustom) {
+                if (defaultImg) defaultImg.classList.add('hidden');
+                if (uploadedImg) {
+                    uploadedImg.src = activeLogoObjectUrl;
+                    uploadedImg.classList.remove('hidden');
+                }
+            } else {
+                if (uploadedImg) uploadedImg.classList.add('hidden');
+                if (defaultImg) {
+                    defaultImg.src = activeLogoObjectUrl;
+                    defaultImg.classList.remove('hidden');
+                }
+            }
+        }
+
+        async function handleLogoFileSelected(event) {
+            const file = event.target && event.target.files ? event.target.files[0] : null;
+            if (!file) return;
+            await processLogoFile(file);
+            event.target.value = '';
+        }
+
+        function handleLogoDragOver(event) {
+            event.preventDefault();
+            event.stopPropagation();
+            const dz = document.getElementById('logo-dropzone');
+            if (dz) dz.classList.add('ring-2', 'ring-blue-600', 'bg-blue-50');
+        }
+
+        function handleLogoDragLeave(event) {
+            event.preventDefault();
+            event.stopPropagation();
+            const dz = document.getElementById('logo-dropzone');
+            if (dz) dz.classList.remove('ring-2', 'ring-blue-600', 'bg-blue-50');
+        }
+
+        async function handleLogoDrop(event) {
+            event.preventDefault();
+            event.stopPropagation();
+            const dz = document.getElementById('logo-dropzone');
+            if (dz) dz.classList.remove('ring-2', 'ring-blue-600', 'bg-blue-50');
+            const file = event.dataTransfer && event.dataTransfer.files ? event.dataTransfer.files[0] : null;
+            if (file && file.type.startsWith('image/')) {
+                await processLogoFile(file);
+            } else {
+                showToast('Vui lòng thả tệp hình ảnh hợp lệ (PNG, JPG, WebP, SVG).', 'error');
+            }
+        }
+
+        async function processLogoFile(file) {
+            try {
+                // Nếu là SVG thì chuyển sang PNG Blob để đảm bảo tương thích 100% khi xuất Excel & PDF
+                let finalBlob = file;
+                if (file.type === 'image/svg+xml') {
+                    finalBlob = await convertSvgBlobToPngBlob(file);
+                }
+                await saveAssetToDB('custom_logo_blob', finalBlob);
+                await applyLogoBlobToUI(finalBlob, true);
+                showToast('Đã cập nhật Logo mới và lưu trực tiếp vào trình duyệt!');
+            } catch (err) {
+                console.error(err);
+                showToast('Không thể đọc ảnh Logo. Vui lòng thử lại.', 'error');
+            }
+        }
+
+        function convertSvgBlobToPngBlob(svgBlob) {
+            return new Promise((resolve, reject) => {
+                const url = URL.createObjectURL(svgBlob);
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = img.naturalWidth || 400;
+                    canvas.height = img.naturalHeight || 120;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    URL.revokeObjectURL(url);
+                    canvas.toBlob((pngBlob) => resolve(pngBlob || svgBlob), 'image/png');
+                };
+                img.onerror = (e) => {
+                    URL.revokeObjectURL(url);
+                    reject(e);
+                };
+                img.src = url;
+            });
+        }
+
+        async function handleTemplateFileSelected(event) {
+            const file = event.target && event.target.files ? event.target.files[0] : null;
+            if (!file) return;
+            try {
+                const buffer = await file.arrayBuffer();
+                activeTemplateBuffer = buffer;
+                activeTemplateFileName = file.name;
+                await saveAssetToDB('excel_template_buffer', buffer);
+                await saveAssetToDB('excel_template_name', file.name);
+
+                // Trích xuất thử logo từ file mẫu nếu người dùng chưa tải logo riêng
+                const customLogo = await loadAssetFromDB('custom_logo_blob');
+                if (!customLogo && typeof JSZip !== 'undefined') {
+                    const zip = await JSZip.loadAsync(buffer);
+                    const mediaFiles = Object.keys(zip.files).filter(k => k.startsWith('xl/media/') && !zip.files[k].dir);
+                    if (mediaFiles.length > 0) {
+                        const imgData = await zip.files[mediaFiles[0]].async('blob');
+                        await saveAssetToDB('custom_logo_blob', imgData);
+                        await applyLogoBlobToUI(imgData, true);
+                    }
+                }
+
+                // Đọc dữ liệu sản phẩm/khách hàng có sẵn trong file mẫu nếu có
+                const wb = XLSX.read(buffer, { type: 'array' });
+                const firstSheet = wb.Sheets[wb.SheetNames[0]];
+                const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
+                let headerIdx = -1;
+                for (let i = 0; i < rows.length; i++) {
+                    const rowStr = rows[i].join(' ').toLowerCase();
+                    if (rowStr.includes('tên sản phẩm') || rowStr.includes('đơn giá')) {
+                        headerIdx = i;
+                        break;
+                    }
+                }
+                if (headerIdx !== -1) {
+                    const extractedItems = [];
+                    for (let r = headerIdx + 1; r < rows.length; r++) {
+                        const row = rows[r];
+                        const firstCell = String(row[0] || '').trim().toLowerCase();
+                        if (firstCell.includes('tổng cộng') || firstCell.includes('总计')) break;
+                        const pName = String(row[1] || '').trim();
+                        const pUnit = String(row[2] || 'Cái').trim() || 'Cái';
+                        const pQty = parseCleanNumber(row[3]);
+                        const pPrice = parseCleanNumber(row[4]);
+                        if (pName || pPrice > 0) {
+                            extractedItems.push({
+                                id: 'item_' + Date.now() + '_' + r,
+                                name: pName,
+                                unit: pUnit,
+                                qty: pQty > 0 ? pQty : 1,
+                                unitPrice: pPrice
+                            });
+                        }
+                    }
+                    if (extractedItems.length > 0) {
+                        appState.items = extractedItems;
+                        saveState();
+                        renderItemsEditor();
+                        renderAll();
+                    }
+                }
+
+                updateTemplateStatusBadge();
+                showToast(`Đã lưu giữ file mẫu "${file.name}" trong trình duyệt!`);
+            } catch (err) {
+                console.error(err);
+                showToast('Không thể nạp file mẫu Excel. Vui lòng kiểm tra định dạng .xlsx.', 'error');
+            }
+            event.target.value = '';
+        }
+
+        function updateTemplateStatusBadge() {
+            const badge = document.getElementById('template-status-badge');
+            if (!badge) return;
+            if (activeTemplateFileName) {
+                badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Đang giữ mẫu: <strong>${escapeHtml(activeTemplateFileName)}</strong>`;
+            } else {
+                badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Form chuẩn song ngữ Việt - Trung • Tự động lưu`;
+            }
+        }
+
+        /* =========================================================================
+           7. CÁC HÀM XỬ LÝ NHẬP LIỆU & ĐỒNG BỘ HAI CHIỀU
+           ========================================================================= */
+        function handleQuoteDateChange(val) {
+            appState.quoteDate = val;
+            saveState();
+            renderA4Preview();
+        }
+
+        function handleValidUntilChange(val) {
+            appState.validUntilDate = val;
+            saveState();
+            renderA4Preview();
+        }
+
+        function setValidityDays(days) {
+            const base = appState.quoteDate || getTodayISO();
+            appState.validUntilDate = addDaysISO(base, days);
+            const inp = document.getElementById('input-validUntilDate');
+            if (inp) inp.value = appState.validUntilDate;
+            saveState();
+            renderA4Preview();
+        }
+
+        function setValidityEndOfYear() {
+            const base = appState.quoteDate || getTodayISO();
+            const year = base.split('-')[0] || new Date().getFullYear();
+            appState.validUntilDate = `${year}-12-31`;
+            const inp = document.getElementById('input-validUntilDate');
+            if (inp) inp.value = appState.validUntilDate;
+            saveState();
+            renderA4Preview();
+        }
+
+        function handleCustomerNameInput(val) {
+            appState.customerName = val;
+            if (!appState.customerCompanyManual) {
+                appState.customerCompany = val.trim().toUpperCase();
+                const compInp = document.getElementById('input-customerCompany');
+                if (compInp) compInp.value = appState.customerCompany;
+            }
+            saveState();
+            renderA4Preview(true);
+        }
+
+        function handleDirectCustomerNameEdit(text) {
+            appState.customerName = text;
+            const inp = document.getElementById('input-customerName');
+            if (inp) inp.value = text;
+            if (!appState.customerCompanyManual) {
+                appState.customerCompany = text.trim().toUpperCase();
+                const compInp = document.getElementById('input-customerCompany');
+                if (compInp) compInp.value = appState.customerCompany;
+                const docComp = document.getElementById('doc-customerCompany');
+                if (docComp && document.activeElement !== docComp) {
+                    docComp.textContent = appState.customerCompany;
+                }
+            }
+            saveState();
+        }
+
+        function handleCustomerCompanyInput(val) {
+            appState.customerCompany = val;
+            appState.customerCompanyManual = val.trim().length > 0;
+            saveState();
+            renderA4Preview(false, true);
+        }
+
+        function handleDirectDocCompanyEdit(text) {
+            appState.customerCompany = text;
+            appState.customerCompanyManual = text.trim().length > 0;
+            const compInp = document.getElementById('input-customerCompany');
+            if (compInp) compInp.value = text;
+            saveState();
+        }
+
+        function syncCustomerCompanyFromGreeting() {
+            appState.customerCompany = (appState.customerName || '').trim().toUpperCase();
+            appState.customerCompanyManual = false;
+            const compInp = document.getElementById('input-customerCompany');
+            if (compInp) compInp.value = appState.customerCompany;
+            saveState();
+            renderA4Preview();
+        }
+
+        function handleDefaultVatChange(val) {
+            appState.defaultVat = Number(val) || 0;
+            saveState();
+            renderItemsEditor();
+            renderA4Preview();
+        }
+
+        function updateField(key, val) {
+            appState[key] = val;
+            saveState();
+            renderA4Preview();
+        }
+
+        function resetDefaultNotes() {
+            appState.note1 = BILINGUAL_DICT.notes.note1Vi;
+            appState.note1Zh = BILINGUAL_DICT.notes.note1Zh;
+            appState.note3 = BILINGUAL_DICT.notes.note3Vi;
+            appState.note3Zh = BILINGUAL_DICT.notes.note3Zh;
+            document.getElementById('input-note1').value = appState.note1;
+            document.getElementById('input-note1Zh').value = appState.note1Zh;
+            document.getElementById('input-note3').value = appState.note3;
+            document.getElementById('input-note3Zh').value = appState.note3Zh;
+            saveState();
+            renderA4Preview();
+            showToast('Đã khôi phục điều khoản chú ý mặc định.');
+        }
+
+        function createNewOrder() {
+            const today = getTodayISO();
+            appState.quoteDate = today;
+            appState.validUntilDate = addDaysISO(today, 7);
+            appState.customerName = '';
+            appState.customerCompany = '';
+            appState.customerCompanyManual = false;
+            appState.items = [
+                { id: 'item_' + Date.now(), name: '', unit: 'Cái', qty: 1, unitPrice: 0 }
+            ];
+            syncInputsFromState();
+            saveState();
+            renderAll();
+            showToast('Đã tạo bảng báo giá mới!');
+        }
+
+        /* =========================================================================
+           8. QUẢN LÝ DANH SÁCH SẢN PHẨM TRONG BẢNG BÁO GIÁ
+           ========================================================================= */
+        function addNewItem(prefill = null) {
+            appState.items.push({
+                id: 'item_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                name: prefill ? (prefill.name || '') : '',
+                unit: prefill ? (prefill.unit || 'Cái') : 'Cái',
+                qty: 1,
+                unitPrice: (prefill && prefill.defaultPrice !== null && prefill.defaultPrice !== undefined)
+                    ? Number(prefill.defaultPrice) || 0
+                    : 0
+            });
+            saveState();
+            renderItemsEditor();
+            renderA4Preview();
+        }
+
+        function removeItem(index) {
+            if (appState.items.length <= 1) {
+                appState.items[0] = { id: 'item_' + Date.now(), name: '', unit: 'Cái', qty: 1, unitPrice: 0 };
+            } else {
+                appState.items.splice(index, 1);
+            }
+            saveState();
+            renderItemsEditor();
+            renderA4Preview();
+        }
+
+        function moveItem(index, direction) {
+            const target = index + direction;
+            if (target < 0 || target >= appState.items.length) return;
+            const temp = appState.items[index];
+            appState.items[index] = appState.items[target];
+            appState.items[target] = temp;
+            saveState();
+            renderItemsEditor();
+            renderA4Preview();
+        }
+
+        function updateItemField(index, field, rawValue) {
+            const item = appState.items[index];
+            if (!item) return;
+            if (field === 'qty') {
+                item.qty = Math.max(0, parseFloat(rawValue) || 0);
+            } else if (field === 'unitPrice') {
+                item.unitPrice = Math.max(0, Math.round(parseCleanNumber(rawValue)));
+            } else {
+                item[field] = rawValue;
+            }
+            saveState();
+
+            // Cập nhật nhanh tổng tiền trên card hiện tại mà không làm mất focus ô đang gõ
+            const calc = calculateRowTotals(item, appState.defaultVat);
+            const rowSumEl = document.getElementById(`editor-row-total-${index}`);
+            if (rowSumEl) {
+                rowSumEl.textContent = formatVNDNumber(calc.total);
+            }
+            renderA4Preview();
+        }
+
+        function selectCatalogForRow(rowIndex, catalogId) {
+            if (!catalogId) return;
+            const found = productCatalog.find(c => c.id === catalogId);
+            if (!found || !appState.items[rowIndex]) return;
+            appState.items[rowIndex].name = found.name;
+            appState.items[rowIndex].unit = found.unit || 'Cái';
+            if (found.defaultPrice !== null && found.defaultPrice !== undefined && found.defaultPrice !== '') {
+                appState.items[rowIndex].unitPrice = Math.round(Number(found.defaultPrice) || 0);
+            }
+            saveState();
+            renderItemsEditor();
+            renderA4Preview();
+        }
+
+        function saveRowToCatalog(index) {
+            const item = appState.items[index];
+            if (!item || !item.name.trim()) {
+                showToast('Vui lòng nhập tên sản phẩm trước khi lưu vào kho.', 'error');
+                return;
+            }
+            const cleanName = item.name.trim();
+            const cleanUnit = (item.unit || 'Cái').trim();
+            const priceVal = Number(item.unitPrice) > 0 ? Math.round(Number(item.unitPrice)) : null;
+
+            const existing = productCatalog.find(c => c.name.toLowerCase() === cleanName.toLowerCase());
+            if (existing) {
+                existing.unit = cleanUnit;
+                if (priceVal !== null) existing.defaultPrice = priceVal;
+                showToast(`Đã cập nhật "${cleanName}" trong danh mục mẫu.`);
+            } else {
+                productCatalog.unshift({
+                    id: 'cat_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                    name: cleanName,
+                    unit: cleanUnit,
+                    defaultPrice: priceVal
+                });
+                showToast(`Đã lưu "${cleanName}" vào danh mục sản phẩm mẫu!`);
+            }
+            saveCatalog();
+            renderCatalogList();
+            renderItemsEditor();
+        }
+
+        function renderItemsEditor() {
+            const container = document.getElementById('items-editor-list');
+            const countLabel = document.getElementById('item-count-label');
+            if (!container) return;
+            if (countLabel) countLabel.textContent = appState.items.length;
+
+            container.innerHTML = appState.items.map((item, idx) => {
+                const calc = calculateRowTotals(item, appState.defaultVat);
+                const priceDisplay = item.unitPrice > 0 ? formatVNDNumber(item.unitPrice) : '';
+
+                const catalogOptions = productCatalog.map(cat => {
+                    const priceNote = (cat.defaultPrice !== null && cat.defaultPrice !== undefined)
+                        ? ` (${formatVNDNumber(cat.defaultPrice)})`
+                        : '';
+                    return `<option value="${escapeHtml(cat.id)}">${escapeHtml(cat.name)} [${escapeHtml(cat.unit)}]${priceNote}</option>`;
+                }).join('');
+
+                return `
+                    <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-2 shadow-2xs">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-1.5">
+                                <span class="w-5 h-5 rounded-md bg-slate-800 text-white text-[11px] font-bold inline-flex items-center justify-center">${idx + 1}</span>
+                                <button type="button" onclick="saveRowToCatalog(${idx})"
+                                    class="text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 cursor-pointer"
+                                    title="Lưu sản phẩm này vào kho danh mục dùng lại sau">
+                                    + Lưu vào kho
+                                </button>
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <button type="button" onclick="moveItem(${idx}, -1)" ${idx === 0 ? 'disabled' : ''}
+                                    class="p-1 text-slate-500 hover:text-slate-800 disabled:opacity-30 cursor-pointer" title="Chuyển lên">↑</button>
+                                <button type="button" onclick="moveItem(${idx}, 1)" ${idx === appState.items.length - 1 ? 'disabled' : ''}
+                                    class="p-1 text-slate-500 hover:text-slate-800 disabled:opacity-30 cursor-pointer" title="Chuyển xuống">↓</button>
+                                <button type="button" onclick="removeItem(${idx})"
+                                    class="p-1 text-rose-500 hover:text-rose-700 font-bold text-xs cursor-pointer" title="Xóa dòng này">✕</button>
+                            </div>
+                        </div>
+
+                        ${productCatalog.length > 0 ? `
+                        <select onchange="selectCatalogForRow(${idx}, this.value); this.value='';"
+                            class="w-full px-2.5 py-1.5 text-[11px] bg-blue-50/60 border border-blue-200 rounded-lg text-[#0f258f] font-semibold outline-none cursor-pointer">
+                            <option value="">-- Chọn nhanh từ danh mục (${productCatalog.length} sản phẩm) --</option>
+                            ${catalogOptions}
+                        </select>
+                        ` : ''}
+
+                        <div>
+                            <textarea rows="2" oninput="updateItemField(${idx}, 'name', this.value)"
+                                class="w-full px-2.5 py-1.5 text-xs bg-slate-50 focus:bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 outline-none font-medium text-slate-900"
+                                placeholder="Tên sản phẩm / quy cách hàng hóa...">${escapeHtml(item.name)}</textarea>
+                        </div>
+
+                        <div class="grid grid-cols-12 gap-2 items-center">
+                            <div class="col-span-3">
+                                <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Đơn vị</label>
+                                <input type="text" value="${escapeHtml(item.unit)}" oninput="updateItemField(${idx}, 'unit', this.value)"
+                                    class="w-full px-2 py-1.5 text-xs bg-slate-50 focus:bg-white border border-slate-300 rounded-lg text-center font-medium outline-none">
+                            </div>
+                            <div class="col-span-3">
+                                <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Số lượng</label>
+                                <input type="number" min="0" step="any" value="${item.qty}" oninput="updateItemField(${idx}, 'qty', this.value)"
+                                    class="w-full px-2 py-1.5 text-xs bg-slate-50 focus:bg-white border border-slate-300 rounded-lg text-center font-bold outline-none">
+                            </div>
+                            <div class="col-span-6">
+                                <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">Đơn giá</label>
+                                <input type="text" inputmode="numeric" value="${priceDisplay}"
+                                    oninput="const raw = this.value.replace(/[^\\d]/g, ''); this.value = raw ? Number(raw).toLocaleString('vi-VN') : ''; updateItemField(${idx}, 'unitPrice', raw);"
+                                    class="w-full px-2.5 py-1.5 text-xs bg-slate-50 focus:bg-white border border-slate-300 rounded-lg text-right font-bold text-slate-900 outline-none"
+                                    placeholder="0">
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-[11px] text-slate-600">
+                            <span>Thành tiền + VAT (${appState.defaultVat}%):</span>
+                            <span id="editor-row-total-${idx}" class="font-bold text-[#0f258f] text-xs">${formatVNDNumber(calc.total)}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        /* =========================================================================
+           9. QUẢN LÝ KHO DANH MỤC SẢN PHẨM MẪU (ĐƠN GIÁ MẶC ĐỊNH KHÔNG BẮT BUỘC)
+           ========================================================================= */
+        function saveCatalogItemFromForm() {
+            const nameInp = document.getElementById('cat-input-name');
+            const unitInp = document.getElementById('cat-input-unit');
+            const priceInp = document.getElementById('cat-input-price');
+
+            const name = (nameInp.value || '').trim();
+            if (!name) {
+                showToast('Vui lòng nhập tên sản phẩm.', 'error');
+                nameInp.focus();
+                return;
+            }
+            const unit = (unitInp.value || 'Cái').trim() || 'Cái';
+            const rawPriceStr = (priceInp.value || '').replace(/[^\d]/g, '');
+            // Đơn giá mặc định KHÔNG bắt buộc: để trống thì lưu null
+            const defaultPrice = rawPriceStr !== '' ? Number(rawPriceStr) : null;
+
+            if (editingCatalogId) {
+                const target = productCatalog.find(c => c.id === editingCatalogId);
+                if (target) {
+                    target.name = name;
+                    target.unit = unit;
+                    target.defaultPrice = defaultPrice;
+                }
+                showToast('Đã cập nhật sản phẩm trong danh mục!');
+            } else {
+                productCatalog.unshift({
+                    id: 'cat_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                    name,
+                    unit,
+                    defaultPrice
+                });
+                showToast('Đã thêm sản phẩm vào danh mục mẫu!');
+            }
+
+            cancelCatalogEdit();
+            saveCatalog();
+            renderCatalogList();
+            renderItemsEditor();
+        }
+
+        function startEditCatalogItem(id) {
+            const found = productCatalog.find(c => c.id === id);
+            if (!found) return;
+            editingCatalogId = id;
+            document.getElementById('cat-input-name').value = found.name;
+            document.getElementById('cat-input-unit').value = found.unit || 'Cái';
+            document.getElementById('cat-input-price').value = (found.defaultPrice !== null && found.defaultPrice !== undefined)
+                ? formatVNDNumber(found.defaultPrice)
+                : '';
+            document.getElementById('catalog-form-title').textContent = 'Đang sửa sản phẩm trong kho:';
+            document.getElementById('btn-save-catalog').textContent = 'Cập nhật sản phẩm';
+            document.getElementById('btn-cancel-catalog-edit').classList.remove('hidden');
+        }
+
+        function cancelCatalogEdit() {
+            editingCatalogId = null;
+            document.getElementById('cat-input-name').value = '';
+            document.getElementById('cat-input-unit').value = 'Cái';
+            document.getElementById('cat-input-price').value = '';
+            document.getElementById('catalog-form-title').textContent = 'Thêm sản phẩm mới vào kho:';
+            document.getElementById('btn-save-catalog').textContent = '+ Lưu vào danh mục';
+            document.getElementById('btn-cancel-catalog-edit').classList.add('hidden');
+        }
+
+        function deleteCatalogItem(id) {
+            productCatalog = productCatalog.filter(c => c.id !== id);
+            if (editingCatalogId === id) cancelCatalogEdit();
+            saveCatalog();
+            renderCatalogList();
+            renderItemsEditor();
+        }
+
+        function addCatalogItemToQuote(id) {
+            const found = productCatalog.find(c => c.id === id);
+            if (!found) return;
+            // Nếu dòng đầu tiên đang trống thì điền vào dòng đầu, ngược lại thêm dòng mới
+            if (appState.items.length === 1 && !appState.items[0].name.trim() && !appState.items[0].unitPrice) {
+                appState.items[0].name = found.name;
+                appState.items[0].unit = found.unit || 'Cái';
+                appState.items[0].unitPrice = (found.defaultPrice !== null && found.defaultPrice !== undefined)
+                    ? Number(found.defaultPrice) || 0
+                    : 0;
+                saveState();
+                renderItemsEditor();
+                renderA4Preview();
+            } else {
+                addNewItem(found);
+            }
+            showToast(`Đã đưa "${found.name}" vào bảng báo giá.`);
+        }
+
+        function renderCatalogList() {
+            const listEl = document.getElementById('catalog-items-list');
+            const countEl = document.getElementById('catalog-count-label');
+            const searchInp = document.getElementById('cat-search-input');
+            if (!listEl) return;
+
+            if (countEl) countEl.textContent = productCatalog.length;
+            const keyword = (searchInp ? searchInp.value : '').trim().toLowerCase();
+            const filtered = keyword
+                ? productCatalog.filter(c => c.name.toLowerCase().includes(keyword) || (c.unit || '').toLowerCase().includes(keyword))
+                : productCatalog;
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `<div class="text-center py-4 text-[11px] text-slate-400 bg-white border border-dashed border-slate-200 rounded-lg">
+                    ${productCatalog.length === 0 ? 'Chưa có sản phẩm mẫu nào. Hãy thêm sản phẩm ở khung trên.' : 'Không tìm thấy sản phẩm phù hợp.'}
+                </div>`;
+                return;
+            }
+
+            listEl.innerHTML = filtered.map(cat => {
+                const hasPrice = cat.defaultPrice !== null && cat.defaultPrice !== undefined && cat.defaultPrice !== '';
+                const priceTag = hasPrice
+                    ? `<span class="font-bold text-slate-800">${formatVNDNumber(cat.defaultPrice)}</span>`
+                    : `<span class="italic text-slate-400">Chưa đặt giá</span>`;
+
+                return `
+                    <div class="bg-white border border-slate-200 rounded-lg px-2.5 py-2 flex items-center justify-between gap-2 hover:border-blue-300 transition">
+                        <div class="min-w-0 flex-1">
+                            <div class="text-xs font-semibold text-slate-800 truncate" title="${escapeHtml(cat.name)}">${escapeHtml(cat.name)}</div>
+                            <div class="text-[11px] text-slate-500 flex items-center gap-2">
+                                <span>ĐVT: <strong>${escapeHtml(cat.unit || 'Cái')}</strong></span>
+                                <span>•</span>
+                                <span>Giá: ${priceTag}</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" onclick="addCatalogItemToQuote('${escapeHtml(cat.id)}')"
+                                class="px-2 py-1 text-[11px] font-bold text-white bg-[#0f258f] hover:bg-blue-900 rounded cursor-pointer">
+                                + Báo giá
+                            </button>
+                            <button type="button" onclick="startEditCatalogItem('${escapeHtml(cat.id)}')"
+                                class="px-1.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 rounded cursor-pointer" title="Sửa">
+                                Sửa
+                            </button>
+                            <button type="button" onclick="deleteCatalogItem('${escapeHtml(cat.id)}')"
+                                class="px-1.5 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 rounded cursor-pointer" title="Xóa">
+                                ✕
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function handleCatalogExcelImport(event) {
+            const file = event.target && event.target.files ? event.target.files[0] : null;
+            if (!file) return;
+            try {
+                const buf = await file.arrayBuffer();
+                const wb = XLSX.read(buf, { type: 'array' });
+                const ws = wb.Sheets[wb.SheetNames[0]];
+                const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+                let added = 0;
+
+                rows.forEach((r, idx) => {
+                    const col0 = String(r[0] || '').trim();
+                    const col1 = String(r[1] || '').trim();
+                    // Hỗ trợ cả file 3 cột (Tên, ĐVT, Giá) lẫn file báo giá (STT, Tên, ĐVT, SL, Giá)
+                    let name = col0;
+                    let unit = col1 || 'Cái';
+                    let rawPrice = r[2];
+                    if (/^\d+$/.test(col0) && col1) {
+                        name = col1;
+                        unit = String(r[2] || 'Cái').trim() || 'Cái';
+                        rawPrice = r[4] !== undefined && r[4] !== '' ? r[4] : r[3];
+                    }
+                    const lower = name.toLowerCase();
+                    if (!name || lower.includes('tên sản phẩm') || lower.includes('tổng cộng') || (idx === 0 && lower.includes('tên'))) {
+                        return;
+                    }
+                    const numPrice = parseCleanNumber(rawPrice);
+                    productCatalog.unshift({
+                        id: 'cat_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 5),
+                        name,
+                        unit,
+                        defaultPrice: numPrice > 0 ? Math.round(numPrice) : null
+                    });
+                    added++;
+                });
+
+                saveCatalog();
+                renderCatalogList();
+                renderItemsEditor();
+                showToast(`Đã nhập ${added} sản phẩm vào danh mục mẫu!`);
+            } catch (err) {
+                console.error(err);
+                showToast('Lỗi đọc file Excel danh mục.', 'error');
+            }
+            event.target.value = '';
+        }
+
+        function exportCatalogToExcel() {
+            if (productCatalog.length === 0) {
+                showToast('Danh mục sản phẩm đang trống.', 'error');
+                return;
+            }
+            const data = [
+                ['Tên sản phẩm', 'Đơn vị', 'Đơn giá mặc định'],
+                ...productCatalog.map(c => [
+                    c.name,
+                    c.unit || 'Cái',
+                    (c.defaultPrice !== null && c.defaultPrice !== undefined) ? Number(c.defaultPrice) : ''
+                ])
+            ];
+            const ws = XLSX.utils.aoa_to_sheet(data);
+            ws['!cols'] = [{ wch: 42 }, { wch: 12 }, { wch: 18 }];
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'DanhMucSanPham');
+            XLSX.writeFile(wb, 'Danh_Muc_San_Pham_LEOREN.xlsx');
+        }
+
+        /* =========================================================================
+           10. RENDER BẢN XEM TRƯỚC A4 TRỰC TIẾP
+           ========================================================================= */
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function renderA4Preview(skipCustomerNameFocus = false, skipCustomerCompFocus = false) {
+            // 0. Đồng bộ nhãn tĩnh từ từ điển song ngữ BILINGUAL_DICT
+            document.getElementById('doc-title-vi').textContent = BILINGUAL_DICT.title.vi;
+            document.getElementById('doc-title-zh').textContent = BILINGUAL_DICT.title.zh;
+            document.getElementById('doc-greeting-label-vi').textContent = BILINGUAL_DICT.greeting.vi;
+            document.getElementById('doc-greeting-label-zh').textContent = BILINGUAL_DICT.greeting.zh;
+
+            document.getElementById('doc-th-stt-vi').textContent = BILINGUAL_DICT.columns.sttVi;
+            document.getElementById('doc-th-stt-zh').textContent = BILINGUAL_DICT.columns.sttZh;
+            document.getElementById('doc-th-name-vi').textContent = BILINGUAL_DICT.columns.nameVi;
+            document.getElementById('doc-th-name-zh').textContent = BILINGUAL_DICT.columns.nameZh;
+            document.getElementById('doc-th-unit-vi').textContent = BILINGUAL_DICT.columns.unitVi;
+            document.getElementById('doc-th-unit-zh').textContent = BILINGUAL_DICT.columns.unitZh;
+            document.getElementById('doc-th-qty-vi').textContent = BILINGUAL_DICT.columns.qtyVi;
+            document.getElementById('doc-th-qty-zh').textContent = BILINGUAL_DICT.columns.qtyZh;
+            document.getElementById('doc-th-price-vi').textContent = BILINGUAL_DICT.columns.priceVi;
+            document.getElementById('doc-th-price-zh').textContent = BILINGUAL_DICT.columns.priceZh;
+            document.getElementById('doc-th-amount-vi').textContent = BILINGUAL_DICT.columns.amountVi;
+            document.getElementById('doc-th-amount-zh').textContent = BILINGUAL_DICT.columns.amountZh;
+            document.getElementById('doc-th-vat-vi').textContent = `${BILINGUAL_DICT.columns.vatVi} (${appState.defaultVat}%)`;
+            document.getElementById('doc-th-vat-zh').textContent = `${BILINGUAL_DICT.columns.vatZh} (${appState.defaultVat}%)`;
+            document.getElementById('doc-th-total-vi').textContent = BILINGUAL_DICT.columns.totalVi;
+            document.getElementById('doc-th-total-zh').textContent = BILINGUAL_DICT.columns.totalZh;
+
+            document.getElementById('doc-tfoot-total-vi').textContent = BILINGUAL_DICT.tableTotalRow.vi;
+            document.getElementById('doc-tfoot-total-zh').textContent = BILINGUAL_DICT.tableTotalRow.zh;
+
+            document.getElementById('doc-notes-heading-vi').textContent = BILINGUAL_DICT.notes.headingVi;
+            document.getElementById('doc-notes-heading-zh').textContent = BILINGUAL_DICT.notes.headingZh;
+
+            document.getElementById('doc-cust-confirm-vi').textContent = BILINGUAL_DICT.signature.customerConfirmVi;
+            document.getElementById('doc-cust-confirm-zh').textContent = BILINGUAL_DICT.signature.customerConfirmZh;
+            document.getElementById('doc-our-company-vi').textContent = BILINGUAL_DICT.signature.ourCompanyVi;
+            document.getElementById('doc-sign-hint-left-vi').textContent = BILINGUAL_DICT.signature.signHintVi;
+            document.getElementById('doc-sign-hint-left-zh').textContent = BILINGUAL_DICT.signature.signHintZh;
+            document.getElementById('doc-sign-hint-right-vi').textContent = BILINGUAL_DICT.signature.signHintVi;
+            document.getElementById('doc-sign-hint-right-zh').textContent = BILINGUAL_DICT.signature.signHintZh;
+
+            // 1. Kính gửi & Tên công ty khách hàng ký xác nhận
+            const docCust = document.getElementById('doc-customerName');
+            if (docCust && (!skipCustomerNameFocus || document.activeElement !== docCust)) {
+                docCust.textContent = appState.customerName || '';
+            }
+            const docComp = document.getElementById('doc-customerCompany');
+            if (docComp && (!skipCustomerCompFocus || document.activeElement !== docComp)) {
+                docComp.textContent = appState.customerCompany || '';
+            }
+
+            // 2. Bảng sản phẩm & Tổng cộng
+            const summary = calculateQuoteSummary(appState);
+            const tbody = document.getElementById('doc-items-tbody');
+            if (tbody) {
+                tbody.innerHTML = summary.computedRows.map((row, idx) => {
+                    const formattedName = escapeHtml(row.name).replace(/\n/g, '<br>');
+                    return `
+                        <tr>
+                            <td class="text-center">${idx + 1}</td>
+                            <td class="text-left" style="white-space: pre-wrap;">${formattedName}</td>
+                            <td class="text-center">${escapeHtml(row.unit)}</td>
+                            <td class="text-center">${row.qty}</td>
+                            <td class="text-right">${row.unitPrice > 0 ? formatVNDNumber(row.unitPrice) : '0'}</td>
+                            <td class="text-right">${formatVNDNumber(row.amount)}</td>
+                            <td class="text-right">${formatVNDNumber(row.vatAmount)}</td>
+                            <td class="text-right font-bold">${formatVNDNumber(row.total)}</td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            document.getElementById('doc-total-amount').textContent = formatVNDNumber(summary.totalAmount);
+            document.getElementById('doc-total-vat').textContent = formatVNDNumber(summary.totalVat);
+            document.getElementById('doc-total-grand').textContent = formatVNDNumber(summary.totalGrand);
+
+            // 3. Ghi chú & Thời hạn báo giá tự động đồng bộ song ngữ
+            const note2Vi = `${BILINGUAL_DICT.notes.note2PrefixVi}${formatDateVN(appState.validUntilDate)}`;
+            const note2Zh = `${BILINGUAL_DICT.notes.note2PrefixZh}${formatDateZh(appState.validUntilDate)}`;
+
+            document.getElementById('doc-note1').textContent = appState.note1 || '';
+            document.getElementById('doc-note1Zh').textContent = appState.note1Zh || '';
+            document.getElementById('doc-note2').textContent = note2Vi;
+            document.getElementById('doc-note2Zh').textContent = note2Zh;
+            document.getElementById('doc-note3').textContent = appState.note3 || '';
+            document.getElementById('doc-note3Zh').textContent = appState.note3Zh || '';
+
+            const badgeN2 = document.getElementById('preview-note2-badge');
+            const badgeN2Zh = document.getElementById('preview-note2Zh-badge');
+            if (badgeN2) badgeN2.textContent = note2Vi;
+            if (badgeN2Zh) badgeN2Zh.textContent = note2Zh;
+
+            // 4. Ngày ký báo giá góc dưới bên phải
+            document.getElementById('doc-signDateLine').textContent = formatSignDateLineVi(appState.quoteDate);
+            document.getElementById('doc-signDateLineZh').textContent = formatSignDateLineZh(appState.quoteDate);
+        }
+
+        function syncInputsFromState() {
+            document.getElementById('input-quoteDate').value = appState.quoteDate || '';
+            document.getElementById('input-validUntilDate').value = appState.validUntilDate || '';
+            document.getElementById('input-customerName').value = appState.customerName || '';
+            document.getElementById('input-customerCompany').value = appState.customerCompany || '';
+            document.getElementById('input-defaultVat').value = String(appState.defaultVat ?? 8);
+            document.getElementById('input-note1').value = appState.note1 || '';
+            document.getElementById('input-note1Zh').value = appState.note1Zh || '';
+            document.getElementById('input-note3').value = appState.note3 || '';
+            document.getElementById('input-note3Zh').value = appState.note3Zh || '';
+        }
+
+        function renderAll() {
+            renderItemsEditor();
+            renderCatalogList();
+            renderA4Preview();
+        }
+
+        /* =========================================================================
+           11. XUẤT EXCEL (GIỮ MẪU GỐC & CÔNG THỨC THẬT) / XUẤT PDF / IN A4
+           ========================================================================= */
+        function getCellPlainText(cell) {
+            if (!cell) return '';
+            return cell.textContent || '';
+        }
+
+        function setCellInlineString(cell, text) {
+            if (!cell) return;
+            while (cell.firstChild) cell.removeChild(cell.firstChild);
+            cell.setAttribute('t', 'inlineStr');
+            const ns = cell.namespaceURI;
+            const isEl = cell.ownerDocument.createElementNS(ns, 'is');
+            const tEl = cell.ownerDocument.createElementNS(ns, 't');
+            tEl.setAttribute('xml:space', 'preserve');
+            tEl.textContent = text;
+            isEl.appendChild(tEl);
+            cell.appendChild(isEl);
+        }
+
+        function setCellNumeric(cell, num) {
+            if (!cell) return;
+            while (cell.firstChild) cell.removeChild(cell.firstChild);
+            cell.removeAttribute('t');
+            const ns = cell.namespaceURI;
+            const vEl = cell.ownerDocument.createElementNS(ns, 'v');
+            vEl.textContent = String(num);
+            cell.appendChild(vEl);
+        }
+
+        function setCellFormula(cell, formula, cachedValue) {
+            if (!cell) return;
+            while (cell.firstChild) cell.removeChild(cell.firstChild);
+            cell.removeAttribute('t');
+            const ns = cell.namespaceURI;
+            const fEl = cell.ownerDocument.createElementNS(ns, 'f');
+            fEl.textContent = formula;
+            const vEl = cell.ownerDocument.createElementNS(ns, 'v');
+            vEl.textContent = String(cachedValue);
+            cell.appendChild(fEl);
+            cell.appendChild(vEl);
+        }
+
+        function buildExportFileName(ext) {
+            const safeCust = (appState.customerName || 'KhachHang')
+                .trim()
+                .replace(/[\\/:*?"<>|]/g, '')
+                .replace(/\s+/g, '_')
+                .slice(0, 35);
+            const dateTag = appState.quoteDate || getTodayISO();
+            return `Bao_Gia_${safeCust}_${dateTag}.${ext}`;
+        }
+
+        async function exportToExcel() {
+            const summary = calculateQuoteSummary(appState);
+            const note2Vi = `${BILINGUAL_DICT.notes.note2PrefixVi}${formatDateVN(appState.validUntilDate)}`;
+            const note2Zh = `${BILINGUAL_DICT.notes.note2PrefixZh}${formatDateZh(appState.validUntilDate)}`;
+            const signDateVi = formatSignDateLineVi(appState.quoteDate);
+            const signDateZh = formatSignDateLineZh(appState.quoteDate);
+            const custComp = (appState.customerCompany || appState.customerName || '').trim().toUpperCase();
+
+            // Nếu người dùng đã tải file mẫu .xlsx lên -> giữ nguyên cấu trúc XML, logo nhúng & công thức thật
+            if (activeTemplateBuffer && typeof JSZip !== 'undefined') {
+                try {
+                    const zip = await JSZip.loadAsync(activeTemplateBuffer);
+
+                    // Thay logo mới nếu người dùng có tải ảnh logo lên
+                    if (activeLogoBlob) {
+                        const logoBuf = await activeLogoBlob.arrayBuffer();
+                        const mediaKeys = Object.keys(zip.files).filter(k => k.startsWith('xl/media/') && !zip.files[k].dir);
+                        if (mediaKeys.length > 0) {
+                            zip.file(mediaKeys[0], logoBuf);
+                        }
+                    }
+
+                    const sheetPath = 'xl/worksheets/sheet1.xml';
+                    if (zip.files[sheetPath]) {
+                        const xmlText = await zip.files[sheetPath].async('string');
+                        const parser = new DOMParser();
+                        const xmlDoc = parser.parseFromString(xmlText, 'application/xml');
+                        const ns = xmlDoc.documentElement.namespaceURI;
+                        const sheetData = xmlDoc.getElementsByTagNameNS(ns, 'sheetData')[0];
+                        const allRows = Array.from(sheetData.getElementsByTagNameNS(ns, 'row'));
+
+                        const ensureCell = (rowEl, colLetter) => {
+                            if (!rowEl) return null;
+                            const rNum = rowEl.getAttribute('r');
+                            const ref = `${colLetter}${rNum}`;
+                            let cEl = Array.from(rowEl.getElementsByTagNameNS(ns, 'c')).find(c => c.getAttribute('r') === ref);
+                            if (!cEl) {
+                                cEl = xmlDoc.createElementNS(ns, 'c');
+                                cEl.setAttribute('r', ref);
+                                rowEl.appendChild(cEl);
+                            }
+                            return cEl;
+                        };
+
+                        // Cập nhật dòng Kính gửi
+                        for (const rowEl of allRows) {
+                            const cells = Array.from(rowEl.getElementsByTagNameNS(ns, 'c'));
+                            const greetCell = cells.find(c => getCellPlainText(c).toLowerCase().includes('kính gửi'));
+                            if (greetCell) {
+                                setCellInlineString(
+                                    greetCell,
+                                    `${BILINGUAL_DICT.greeting.vi} ${appState.customerName || ''}\n${BILINGUAL_DICT.greeting.zh}`
+                                );
+                                break;
+                            }
+                        }
+
+                        // Tìm vị trí hàng ký tên góc dưới bên phải để ghi Xác nhận của khách hàng ngang hàng
+                        let signDateRowIdx = -1;
+                        for (let i = 0; i < allRows.length; i++) {
+                            const cells = Array.from(allRows[i].getElementsByTagNameNS(ns, 'c'));
+                            const dateCell = cells.find(c => getCellPlainText(c).includes('ngày') && getCellPlainText(c).includes('tháng'));
+                            if (dateCell) {
+                                signDateRowIdx = i;
+                                setCellInlineString(dateCell, `${signDateVi}\n${signDateZh}`);
+                                break;
+                            }
+                        }
+
+                        if (signDateRowIdx !== -1) {
+                            const c1 = ensureCell(allRows[signDateRowIdx], 'A');
+                            setCellInlineString(c1, `${BILINGUAL_DICT.signature.customerConfirmVi}\n${BILINGUAL_DICT.signature.customerConfirmZh}`);
+
+                            const c2 = ensureCell(allRows[signDateRowIdx + 1], 'A');
+                            setCellInlineString(c2, custComp);
+
+                            const rightCompRow = allRows[signDateRowIdx + 1];
+                            if (rightCompRow) {
+                                const rCells = Array.from(rightCompRow.getElementsByTagNameNS(ns, 'c'));
+                                const rightCompCell = rCells.find(c => getCellPlainText(c).toUpperCase().includes('LEOREN')) || rCells[rCells.length - 1];
+                                if (rightCompCell) {
+                                    setCellInlineString(rightCompCell, BILINGUAL_DICT.signature.ourCompanyVi);
+                                }
+                            }
+
+                            const c3 = ensureCell(allRows[signDateRowIdx + 2], 'A');
+                            setCellInlineString(c3, `${BILINGUAL_DICT.signature.signHintVi}\n${BILINGUAL_DICT.signature.signHintZh}`);
+                        }
+
+                        // Cập nhật điều khoản thời hạn báo giá
+                        for (const rowEl of allRows) {
+                            const cells = Array.from(rowEl.getElementsByTagNameNS(ns, 'c'));
+                            for (const c of cells) {
+                                const txt = getCellPlainText(c);
+                                if (txt.includes('Thời hạn báo giá')) {
+                                    setCellInlineString(c, `     ${note2Vi}`);
+                                } else if (txt.includes('报价截止日期')) {
+                                    setCellInlineString(c, note2Zh);
+                                }
+                            }
+                        }
+
+                        const serializer = new XMLSerializer();
+                        zip.file(sheetPath, serializer.serializeToString(xmlDoc));
+                    }
+
+                    const outBlob = await zip.generateAsync({ type: 'blob' });
+                    downloadBlob(outBlob, buildExportFileName('xlsx'));
+                    showToast('Đã xuất file Excel giữ nguyên mẫu & logo!');
+                    return;
+                } catch (err) {
+                    console.warn('Fallback to clean SheetJS export:', err);
+                }
+            }
+
+            // Xuất file Excel chuẩn song ngữ với công thức tính tiền thật (=D*E, =ROUND(F*8%,0), =F+G, =SUM(...))
+            const vatRate = Number(appState.defaultVat) || 0;
+            const wsData = [
+                [''],
+                [`${BILINGUAL_DICT.title.vi}\n${BILINGUAL_DICT.title.zh}`],
+                [''],
+                ['', `${BILINGUAL_DICT.greeting.vi} ${appState.customerName || ''}\n${BILINGUAL_DICT.greeting.zh}`],
+                [''],
+                [
+                    `${BILINGUAL_DICT.columns.sttVi}\n${BILINGUAL_DICT.columns.sttZh}`,
+                    `${BILINGUAL_DICT.columns.nameVi}\n${BILINGUAL_DICT.columns.nameZh}`,
+                    `${BILINGUAL_DICT.columns.unitVi}\n${BILINGUAL_DICT.columns.unitZh}`,
+                    `${BILINGUAL_DICT.columns.qtyVi}\n${BILINGUAL_DICT.columns.qtyZh}`,
+                    `${BILINGUAL_DICT.columns.priceVi}\n${BILINGUAL_DICT.columns.priceZh}`,
+                    `${BILINGUAL_DICT.columns.amountVi}\n${BILINGUAL_DICT.columns.amountZh}`,
+                    `${BILINGUAL_DICT.columns.vatVi} (${vatRate}%)\n${BILINGUAL_DICT.columns.vatZh} (${vatRate}%)`,
+                    `${BILINGUAL_DICT.columns.totalVi}\n${BILINGUAL_DICT.columns.totalZh}`
+                ]
+            ];
+
+            const startRowExcel = 7; // Hàng 1-based trong Excel cho dòng sản phẩm đầu tiên
+            summary.computedRows.forEach((row, idx) => {
+                const r = startRowExcel + idx;
+                wsData.push([
+                    idx + 1,
+                    row.name,
+                    row.unit,
+                    row.qty,
+                    row.unitPrice,
+                    { t: 'n', f: `D${r}*E${r}`, v: row.amount },
+                    { t: 'n', f: `ROUND(F${r}*${vatRate}%,0)`, v: row.vatAmount },
+                    { t: 'n', f: `F${r}+G${r}`, v: row.total }
+                ]);
+            });
+
+            const endRowExcel = startRowExcel + summary.computedRows.length - 1;
+            wsData.push([
+                `${BILINGUAL_DICT.tableTotalRow.vi}\n${BILINGUAL_DICT.tableTotalRow.zh}`,
+                '', '', '', '',
+                { t: 'n', f: `SUM(F${startRowExcel}:F${endRowExcel})`, v: summary.totalAmount },
+                { t: 'n', f: `SUM(G${startRowExcel}:G${endRowExcel})`, v: summary.totalVat },
+                { t: 'n', f: `SUM(H${startRowExcel}:H${endRowExcel})`, v: summary.totalGrand }
+            ]);
+
+            wsData.push(['']);
+            wsData.push([`${BILINGUAL_DICT.notes.headingVi}\n${BILINGUAL_DICT.notes.headingZh}`, '', '', '', '', `${signDateVi}\n${signDateZh}`]);
+            wsData.push([`${appState.note1}\n${appState.note1Zh}`]);
+            wsData.push([`${note2Vi}\n${note2Zh}`]);
+            wsData.push([`${appState.note3}\n${appState.note3Zh}`]);
+            wsData.push(['']);
+            wsData.push([
+                `${BILINGUAL_DICT.signature.customerConfirmVi}\n${BILINGUAL_DICT.signature.customerConfirmZh}`,
+                '', '', '', '',
+                BILINGUAL_DICT.signature.ourCompanyVi
+            ]);
+            wsData.push([
+                custComp, '', '', '', '',
+                `${BILINGUAL_DICT.signature.signHintVi}\n${BILINGUAL_DICT.signature.signHintZh}`
+            ]);
+            wsData.push([
+                `${BILINGUAL_DICT.signature.signHintVi}\n${BILINGUAL_DICT.signature.signHintZh}`
+            ]);
+
+            const ws = XLSX.utils.aoa_to_sheet(wsData);
+            ws['!cols'] = [
+                { wch: 8 }, { wch: 36 }, { wch: 11 }, { wch: 12 },
+                { wch: 15 }, { wch: 17 }, { wch: 15 }, { wch: 18 }
+            ];
+            ws['!merges'] = [
+                { s: { r: 1, c: 0 }, e: { r: 1, c: 7 } },
+                { s: { r: endRowExcel, c: 0 }, e: { r: endRowExcel, c: 4 } }
+            ];
+
+            // Áp dụng định dạng số nguyên sạch #,##0 (không ký hiệu tiền tệ gạch dưới)
+            for (let r = startRowExcel - 1; r <= endRowExcel; r++) {
+                for (let c = 4; c <= 7; c++) {
+                    const addr = XLSX.utils.encode_cell({ r, c });
+                    if (ws[addr]) ws[addr].z = '#,##0';
+                }
+            }
+
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'BaoGia');
+            XLSX.writeFile(wb, buildExportFileName('xlsx'));
+            showToast('Đã xuất file Excel kèm công thức tính tiền!');
+        }
+
+        function downloadBlob(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        async function exportToPDF() {
+            const btn = document.getElementById('btn-export-pdf');
+            const sheet = document.getElementById('quotation-a4-sheet');
+            const zoomEl = document.getElementById('a4-zoom-container');
+            if (!sheet || typeof html2pdf === 'undefined') {
+                window.print();
+                return;
+            }
+
+            const prevTransform = zoomEl ? zoomEl.style.transform : '';
+            if (zoomEl) zoomEl.style.transform = 'none';
+            if (btn) btn.disabled = true;
+            showToast('Đang tạo file PDF khổ A4...', 'info');
+
+            try {
+                const opt = {
+                    margin: 0,
+                    filename: buildExportFileName('pdf'),
+                    image: { type: 'png', quality: 1 },
+                    html2canvas: {
+                        scale: 2,
+                        useCORS: true,
+                        letterRendering: true,
+                        backgroundColor: '#ffffff'
+                    },
+                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+                };
+                await html2pdf().set(opt).from(sheet).save();
+                showToast('Đã tải file PDF về máy!');
+            } catch (err) {
+                console.error(err);
+                showToast('Lỗi tạo PDF trực tiếp, đang mở hộp thoại In/Lưu PDF...', 'error');
+                window.print();
+            } finally {
+                if (zoomEl) zoomEl.style.transform = prevTransform;
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        function printQuotation() {
+            window.print();
+        }
+
+        /* =========================================================================
+           12. KHỞI CHẠY ỨNG DỤNG KHI TẢI TRANG
+           ========================================================================= */
+        async function initApp() {
+            loadState();
+            syncInputsFromState();
+            renderAll();
+
+            // Khôi phục Logo tùy chỉnh hoặc tạo Logo LEOREN mặc định dưới dạng Blob nhị phân
+            const savedLogoBlob = await loadAssetFromDB('custom_logo_blob');
+            if (savedLogoBlob) {
+                await applyLogoBlobToUI(savedLogoBlob, true);
+            } else {
+                const defaultBlob = await createDefaultLeorenLogoBlob();
+                await applyLogoBlobToUI(defaultBlob, false);
+            }
+
+            // Khôi phục file Excel mẫu đã lưu trong trình duyệt (nếu có)
+            const savedTplBuf = await loadAssetFromDB('excel_template_buffer');
+            const savedTplName = await loadAssetFromDB('excel_template_name');
+            if (savedTplBuf) {
+                activeTemplateBuffer = savedTplBuf;
+                activeTemplateFileName = savedTplName || 'Mau_bao_gia.xlsx';
+                updateTemplateStatusBadge();
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
